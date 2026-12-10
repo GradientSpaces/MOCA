@@ -1,0 +1,88 @@
+_target_: moca.modeling.MOCA
+
+# ---------------------------------------------------------------- frozen ShapeVAE
+# Hunyuan3D-2 ShapeVAE, used as a frozen per-fragment encoder. It is imported from a
+# local clone of the Hunyuan3D-2 repository and is not part of MOCA checkpoints.
+feature_extractor:
+  _target_: moca.encoder.hunyuan_shapevae_varlen.HunyuanShapeVAEVarLenFeatures
+  hunyuan_root: ./third_party/Hunyuan3D-2
+  checkpoint: ./third_party/Hunyuan3D-2/weights/hunyuan3d-vae-v2-0-withencoder/model.fp16.safetensors
+  readout: mean                 # 64-d latent mean per token (keep flow_model.local_feat_dim in sync)
+  latent_fraction: 1.0          # every transported token is encoded
+  min_latents_per_part: 8
+  append_sharp_flag_to_flow_features: false
+  encode_chunk: 64
+  surface_bucket_quantum: 1024
+
+# ---------------------------------------------------------------- flow model
+flow_model:
+  _target_: moca.flow_model.PointCloudDiTUnifiedVarLen
+  in_dim: 0
+  out_dim: 3
+  embed_dim: 512
+  num_layers: 12
+  num_heads: 8
+  dropout_rate: 0.0
+  softcap: 0.0
+  qk_norm: true
+  attn_dtype: float16
+  coord_fourier_scale: 1.0      # Fourier bands for ~unit coordinates
+  local_feat_concat_on: true
+  local_feat_dim: 64            # ShapeVAE latent width
+  max_object_embeddings: 2
+  scale_emb_on: true            # collection scale s (metres per unit) as conditioning
+  part_extent_emb_on: true      # per-fragment metric extent, sqrt(surface area)
+  role_emb_on: false
+  anchor_emb_on: true           # embedding table kept for checkpoint compatibility; with
+                                # unified_training.hide_anchor_flags every token takes the
+                                # "not an anchor" row
+  structural_layer: 4           # block whose token states feed the structural heads
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: True
+  lr: 2.5e-4
+  betas: [0.95, 0.999]
+  weight_decay: 1e-6
+  eps: 1e-8
+
+# The paper run stopped before the first milestone, i.e. it trained at a constant lr.
+lr_scheduler:
+  _target_: torch.optim.lr_scheduler.MultiStepLR
+  _partial_: True
+  milestones: [1000, 1200, 1400, 1600, 1800]
+  gamma: 0.5
+
+timestep_sampling: "u_shaped"
+inference_sampling_steps: 50
+prior_std: 0.5
+anchor_free: true               # no fragment is clamped, in training or in sampling
+frozen_encoder: true
+
+# ---------------------------------------------------------------- flow objective
+unified_training:
+  enabled: true
+  hide_anchor_flags: true       # anchor-free: no reference fragment is marked
+  pose_invariance: yaw          # each object is scored at its best yaw about the vertical,
+                                # against the closest accepted resting pose
+  pose_invariance_position: false
+  target_source: token_radius
+  radius_factor: 1.0
+  target_chunk_size: 2048
+  val_sampling_batches: 8       # sampled validation metrics on the first N batches per loader
+  val_sampling_steps: 10        # Euler steps for validation sampling (inference uses 50)
+
+# ---------------------------------------------------------------- structural heads
+# Contact-region, adjacency and same-object heads on the token states of block `layer`.
+structural_heads:
+  enabled: true
+  layer: 4
+  contact_loss_weight: 0.01
+  adjacency_loss_weight: 0.01
+  same_object_loss_weight: 0.01
+  contact_pos_weight: auto
+  adjacency_pos_weight: auto
+  same_object_pos_weight: auto
+  target_source: token_radius
+  radius_factor: 1.0
+  target_chunk_size: 2048

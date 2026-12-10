@@ -1,0 +1,110 @@
+_target_: moca.data.PointCloudDataModule
+
+data_root: ${data_root}
+dataset_names: ["everyday", "gso", "toys4k", "omniobject3d"]
+
+# ---------------------------------------------------------------- collections
+# Every training and validation sample is a collection of several fractured objects.
+max_parts: 100                    # fragments per collection
+min_parts: 2                      # fragments per object
+scene_composition:
+  enabled: true
+  mode: target_objects            # object count drawn uniformly from [min_objects, max_objects]
+  min_objects: 1
+  max_objects: 10
+  target_min_parts: 2
+  target_max_parts: 100
+  max_total_parts: ${data.max_parts}
+  # Batches are packed by token count instead of a fixed batch size (needs the area
+  # cache). Per GPU; tune to GPU memory (100000 fits an 80 GB card).
+  max_points_per_batch: 100000
+  apply_to_val: true
+  scale_by_sqrt_objects: false    # the object count is not observable, so it must not set the scale
+  # Initial layout: off = all objects superimposed at the origin (the paper setting).
+  layout:
+    enabled: false
+    mode: poisson_disc
+    min_center_distance_m: 0.2
+    plane_axes: [0, 2]
+    max_attempts: 256
+    offset_source_anchor_parts: true
+
+# ---------------------------------------------------------------- metric scale
+# Meshes are brought to metres with a per-object size table, then each collection is
+# normalised by one scale (robust bounding box of the unposed fragments).
+scale_mode: robust_part_bbox
+coordinate_scale_multiplier: 1.0
+random_scale_range: null
+real_world_scale:
+  enabled: true
+  csv_path: ${data_root}/{dataset}_real_world_sizes.csv
+  datasets: [everyday, gso, toys4k, omniobject3d]
+up_axis: {"everyday": "z", "gso": "z", "omniobject3d": "y"}
+
+# ---------------------------------------------------------------- tokens per fragment
+# K_i = clamp(round_8(latents_per_m2 * area_m2), min, max): grows with the fragment's
+# surface area and is independent of the object or collection it belongs to.
+hunyuan_varlen_batching: true
+use_online_hunyuan_tokens: true
+hunyuan_latents_per_m2: 10000
+hunyuan_min_latents_per_part: 192
+hunyuan_max_latents_per_part: 512
+hunyuan_latent_quantum: 8
+hunyuan_token_radius_margin: 1.0
+hunyuan_fps_candidate_pool_size: 0
+
+# ---------------------------------------------------------------- surface samples
+# What the frozen ShapeVAE sees: a uniform and a sharp-edge surface sample per
+# fragment, in points per m2 with a per-fragment floor and cap (per pool). Read from
+# the precomputed surface cache (scripts/build_surface_cache.py); the sampling
+# knobs are validated against the attributes stored in the cache.
+surface_points: true
+surface_points_mode: absolute
+surface_uniform_density_per_m2: 60000.0
+surface_sharp_density_per_m2: 60000.0
+surface_min_points_per_part: 1024
+surface_max_points_per_part: 2560
+surface_max_points_per_object: 0
+use_surface_cache: true
+surface_cache_root: ${data_root}/surface_cache
+
+# ---------------------------------------------------------------- anchor-free target
+# No fragment is given in its target pose. Each object's target is its most stable
+# resting pose on a common floor (y = 0); faces whose tipping angle ties with the
+# best one are accepted alternatives, and the loss is yaw-invariant.
+anchor_free: true
+multi_anchor: false
+anchor_orientation: unposed       # the reference fragment is centred and rotated like any other
+anchor_selection:
+  mode: largest_area              # reference fragment used for evaluation alignment only
+  center_on_anchor: false
+common_floor:
+  enabled: true
+  floor_edges: true               # floor node for the adjacency head
+stable_poses:
+  enabled: true
+  mode: most_stable
+  ranking: tip_norolling_fast     # tipping angle per hull face, facets of round bodies dropped
+  center_of_mass: area_weighted_uniform
+  alternative_tol_deg: 5.0        # faces within 5 deg of the best tipping angle are accepted
+  coplanar_tol: 0.005
+  min_tip_angle_deg: 5.0
+  max_poses: 12                   # 1 + up to 11 alternatives per object
+  max_hull_points: 20000
+  apply_to_val: true
+  temperature: 1.0                # unused in most_stable mode
+  canonical_prob: 0.0             # unused in most_stable mode
+
+# ---------------------------------------------------------------- loader
+batch_size: 8                     # unused with point-budget batching
+num_workers: 8
+prefetch_factor: 2
+persistent_workers: true
+limit_val_samples: 500
+
+# ---------------------------------------------------------------- unused by MOCA
+# Options of the underlying data module that stay at their defaults.
+num_points_to_sample: null
+first_p_parts: 0
+first_p_parts_source: auto
+min_points_per_part: 1

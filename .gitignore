@@ -1,0 +1,17 @@
+# Python
+__pycache__
+*.pyc
+
+# Outputs, logs, weights and third-party checkouts
+/output
+/outputs
+/logs
+/weights
+/third_party
+lightning_logs/
+wandb/
+*.log
+
+# OS / editors
+.DS_Store
+.vscode

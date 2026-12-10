@@ -1,0 +1,17 @@
+trimesh==4.6.4
+addict==2.4.0
+scipy==1.15.2
+h5py==3.13.0
+tqdm==4.67.1
+hydra-core==1.3.2
+wandb==0.20.1
+rich==14.0.0
+huggingface-hub==0.36.2
+scikit-learn==1.7.2
+# imported by the Hunyuan3D-2 ShapeVAE
+einops==0.8.2
+scikit-image==0.25.2
+safetensors
+pyyaml
+# optional: faster farthest point sampling in the data loader
+numba

@@ -1,0 +1,34 @@
+# MOCA: anchor-free multi-object clustering and assembly (the model of the paper).
+#
+#   python train.py data_root=<data_root> experiment_name=<name>
+#
+# The values below, together with config/{model,data,trainer}/, are the settings of
+# the paper run. See README.md for the exact launch command (4 GPUs).
+
+defaults:
+  - model: moca
+  - data: moca_benchmark
+  - trainer: main
+  - loggers: wandb
+  - _self_
+
+# Random seed for reproducibility
+seed: 42
+
+# Folder holding the surface caches, size CSVs and area caches (see README, "Data")
+data_root: "../dataset"
+
+# Experiment name and log directory
+experiment_name: MOCA_main
+log_dir: ./output/${experiment_name}
+
+# Lightning resume: used when the file exists, otherwise a fresh run starts.
+ckpt_path: ${log_dir}/last.ckpt
+
+# Weights-only initialisation for fine-tuning (fresh optimizer, scheduler and epoch
+# counter); ignored once ${ckpt_path} exists.
+init_ckpt: null
+
+hydra:
+  run:
+    dir: ${log_dir}

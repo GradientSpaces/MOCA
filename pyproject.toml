@@ -1,0 +1,19 @@
+[project]
+name = "moca"
+version = "0.1.0"
+description = "MOCA: Multi-Object Clustering and Assembly with Rectified Point Flow"
+readme = "README.md"
+requires-python = ">=3.10,<3.11"
+license = { text = "Apache-2.0" }
+
+# Dependencies are installed with install.sh (CUDA-specific wheels).
+
+[tool.setuptools.packages.find]
+include = ["moca*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
