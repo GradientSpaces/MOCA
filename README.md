@@ -11,7 +11,13 @@
 
 [Paper](https://arxiv.org/abs/2612.13582) |
 [Project page](https://moca-assembly.github.io/) |
+[Model](https://huggingface.co/gradient-spaces/MOCA) |
 [MOCA-Benchmark data](https://huggingface.co/datasets/gradient-spaces/MOCA)
+
+<p align="center">
+  <img src="assets/teaser.webp" width="100%"
+       alt="From left to right: the input fragments of several objects, the result of the two-stage pipeline 3DPGS to TORA, the result of MOCA, and a bar chart of part accuracy on six-object collections.">
+</p>
 
 **_TL;DR:_** *Given a pile of mixed fragments from an unknown number of broken objects,
 MOCA groups the fragments into objects and assembles each object, in a single pass and
@@ -24,9 +30,36 @@ into a number of tokens that grows with its surface area, a rectified point flow
 transports the tokens of all fragments jointly, and a same-object head on the same
 backbone yields the grouping.
 
+<p align="center">
+  <img src="assets/method.webp" width="100%"
+       alt="Overview of MOCA: a frozen ShapeVAE encodes each fragment into tokens, DiT blocks transport the tokens of all fragments jointly, and structural heads predict the same-object affinity that is clustered into objects.">
+</p>
+
 This repository contains the training and evaluation code of the MOCA model and the
 evaluation protocol of MOCA-Benchmark. It builds on
 [Rectified Point Flow](https://github.com/GradientSpaces/Rectified-Point-Flow).
+
+## Qualitative results
+
+<p align="center">
+  <img src="assets/qualitative_1.webp" width="100%"
+       alt="Rotating view of a six-object collection: input fragments, 3DPGS to TORA, MOCA, and ground truth.">
+</p>
+
+Six-object Everyday collections. The input is every fragment centred at the origin in a
+random orientation, overlaid. 3DPGS (retrained) → TORA is given the object count and one
+anchor per object; MOCA receives the mixed fragments alone. Each fragment keeps one
+colour across the columns, and groups are moved apart for display.
+
+<details>
+<summary>More examples</summary>
+<p align="center">
+  <img src="assets/qualitative_2.webp" width="100%"
+       alt="Rotating view of a second six-object collection: input fragments, 3DPGS to TORA, MOCA, and ground truth.">
+  <img src="assets/qualitative_3.webp" width="100%"
+       alt="Rotating view of a third six-object collection: input fragments, 3DPGS to TORA, MOCA, and ground truth.">
+</p>
+</details>
 
 ## Setup
 
@@ -39,7 +72,9 @@ bash install.sh
 The code is tested with Python 3.10, PyTorch 2.5.1 and CUDA 12.4. A CUDA GPU is
 required (the flow model uses FlashAttention).
 
-**Frozen ShapeVAE.** MOCA encodes fragments with the shape VAE of
+### Frozen ShapeVAE
+
+MOCA encodes fragments with the shape VAE of
 [Hunyuan3D-2](https://github.com/Tencent-Hunyuan/Hunyuan3D-2). Its code and weights are
 not part of this repository or of the MOCA checkpoint:
 
@@ -54,8 +89,10 @@ with commit `f8db630`). Hunyuan3D-2 is distributed under the Tencent Hunyuan 3D 
 Community License, which does not apply in the European Union, the United Kingdom and
 South Korea; see [NOTICE.md](NOTICE.md).
 
-**Checkpoint.** `eval.py` downloads the released model to `weights/MOCA_base.ckpt` on
-first use. To fetch it by hand:
+### Checkpoint
+
+`eval.py` downloads the released model to `weights/MOCA_base.ckpt` on first use. To
+fetch it by hand:
 
 ```bash
 huggingface-cli download gradient-spaces/MOCA MOCA_base.ckpt --local-dir weights
@@ -84,15 +121,18 @@ It takes about 15 seconds on one GPU and writes:
 
 The GLB files open in any 3D viewer. Every fragment has its own colour, the same in all
 files and the same as in the figures of the paper, so a fragment can be followed from
-the input to its place in the assembled object. A pose `(R, t)` in `result.json` maps a vertex `v` of the input mesh to `v @ R.T + t`.
+the input to its place in the assembled object.
+
+A pose `(R, t)` in `result.json` maps a vertex `v` of the input mesh to `v @ R.T + t`.
 `--seed` changes the sampling noise; on these examples a small chip occasionally ends up
 in a group of its own.
 
 The true grouping and poses are in `examples/ground_truth/` (same pose convention; the
-demo does not read them). To run on your own fragments, pass a folder with one mesh file
-per fragment (PLY, OBJ, STL, GLB or OFF) in metres, or set `--unit-scale`. No object
-count, grouping or reference pose is needed, and the placement of the fragments in the
-files does not matter.
+demo does not read them).
+
+**Your own fragments.** Pass a folder with one mesh file per fragment (PLY, OBJ, STL, GLB
+or OFF) in metres, or set `--unit-scale`. No object count, grouping or reference pose is
+needed, and the placement of the fragments in the files does not matter.
 
 ## Data
 
@@ -154,7 +194,7 @@ The paper reports, on 1,000 six-object Everyday collections:
 | `moca` | 0.92 | 85.4 | 88.2 | 0.04 | 19.3 |
 | `oracle` | 1.00 | 90.4 | 90.4 | 0.03 | 17.6 |
 
-Notes on reproducing numbers:
+### Reproducing the numbers
 
 - Run on a GPU. The rotation and translation errors use ICP, which converges slightly
   differently on CPU.
@@ -165,10 +205,12 @@ Notes on reproducing numbers:
 - Collections beyond ten objects need a larger fragment limit, for example
   `--max-parts 650 --max-points-per-batch 200000` for 100 objects.
 
-**Metrics.** All assembly metrics are computed per object on a 5,000-point surface
-sample, in the object's own frame (unit longest dimension), and averaged over objects.
-Since a method without an anchor may place an object anywhere, each predicted object is
-first moved rigidly so that its largest fragment coincides with its ground-truth pose.
+### Metrics
+
+All assembly metrics are computed per object on a 5,000-point surface sample, in the
+object's own frame (unit longest dimension), and averaged over objects. Since a method
+without an anchor may place an object anywhere, each predicted object is first moved
+rigidly so that its largest fragment coincides with its ground-truth pose.
 
 | Metric | Meaning |
 |---|---|
@@ -250,6 +292,7 @@ Remarks:
 train.py, eval.py           entry points
 demo.py                     MOCA on a folder of fragment meshes
 examples/                   four example collections and their ground truth
+assets/                     figures of this README
 config/                     Hydra configs (MOCA_main.yaml and its groups)
 moca/modeling.py            the MOCA model: flow objective, sampling, validation
 moca/modeling_base.py       structural heads, their losses, optimiser
